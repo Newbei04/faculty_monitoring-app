@@ -41,12 +41,16 @@ class _AuthWrapperState extends State<AuthWrapper> {
         if (user.role == 'admin') {
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (context) => AdminDashboard()),
+            MaterialPageRoute(
+              builder: (context) => AdminDashboard(user: user)
+            ),
           );
         } else if (user.role == 'faculty') {
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (context) => FacultyDashboard()),
+            MaterialPageRoute(
+                builder: (context) => FacultyDashboard(user: user)
+            ),
           );
         } else {
           Navigator.pushReplacement(

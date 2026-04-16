@@ -1,8 +1,18 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:open_file/open_file.dart';
 import '../services/api_service.dart';
 import 'login_screen.dart';
+import 'package:faculty_monitoring/models/user.dart';
 
 class AdminDashboard extends StatefulWidget {
+  final User user;
+
+  const AdminDashboard({Key? key, required this.user}) : super(key: key);
+
   @override
   _AdminDashboardState createState() => _AdminDashboardState();
 }
@@ -12,6 +22,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
   List<dynamic> _users = [];
   List<dynamic> _faculties = [];
   List<dynamic> _subjects = [];
+  List<dynamic> _rooms = [];
+  List<dynamic> _attendances = []; // NEW
   bool _isLoading = true;
   bool _isReportLoading = false;
 
@@ -28,12 +40,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
       final users = await ApiService.getUsers();
       final faculties = await ApiService.getFaculties();
       final subjects = await ApiService.getSubjects();
+      final rooms = await ApiService.getAdminRooms();
+      final attendances = await ApiService.getAdminAttendance(); // NEW
       if (!mounted) return;
       setState(() {
         _schedules = schedules;
         _users = users;
         _faculties = faculties;
         _subjects = subjects;
+        _rooms = rooms;
+        _attendances = attendances;
         _isLoading = false;
       });
     } catch (e) {
@@ -48,47 +64,28 @@ class _AdminDashboardState extends State<AdminDashboard> {
     }
   }
 
-  void _generateReport() async {
+  void _downloadPDFReport() async {
     setState(() => _isReportLoading = true);
     try {
-      final report = await ApiService.generateReport();
+      await ApiService.downloadAttendancePDF();
+
       if (!mounted) return;
       setState(() => _isReportLoading = false);
-      showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.blue.shade50,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.description_outlined, color: Colors.blue.shade600, size: 22),
-              ),
-              const SizedBox(width: 12),
-              const Text('Report', style: TextStyle(fontWeight: FontWeight.bold)),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Text(report, style: const TextStyle(fontSize: 14)),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-          ],
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('PDF Report downloaded successfully!'),
+          backgroundColor: Colors.green,
+          duration: Duration(seconds: 3),
         ),
       );
     } catch (e) {
       if (!mounted) return;
       setState(() => _isReportLoading = false);
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to generate report: ${e.toString().replaceAll('Exception: ', '')}'),
+          content: Text(e.toString().replaceAll('Exception: ', '')),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -104,20 +101,284 @@ class _AdminDashboardState extends State<AdminDashboard> {
     );
   }
 
-  List<String> _formatItem(dynamic item) {
-    if (item is Map) {
-      final name = item['name'] ?? item['title'] ?? item['email'] ?? item['subject_name'];
-      final sub = item['role'] ?? item['time'] ?? item['email'] ?? item['code'] ?? '';
-      if (name != null) return [name.toString(), sub.toString()];
-      final entries = item.entries.toList();
-      if (entries.isNotEmpty) {
-        return [
-          entries.first.value.toString(),
-          entries.length > 1 ? entries[1].value.toString() : '',
-        ];
+  String? _firstNonEmpty(Map map, List<String> keys) {
+    for (final key in keys) {
+      final val = map[key];
+      if (val != null && val.toString().trim().isNotEmpty) {
+        return val.toString().trim();
       }
     }
-    return [item.toString()];
+    return null;
+  }
+
+  String? _nestedValue(dynamic nested, List<String> keys) {
+    if (nested == null) return null;
+    if (nested is Map) return _firstNonEmpty(nested, keys);
+    final s = nested.toString().trim();
+    return s.isNotEmpty ? s : null;
+  }
+
+  Widget _iconText(IconData icon, String text, {Color? color, double iconSize = 14}) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: iconSize, color: color ?? Colors.grey.shade600),
+        const SizedBox(width: 4),
+        Text(text, style: TextStyle(fontSize: 12, color: color ?? Colors.grey.shade600)),
+      ],
+    );
+  }
+
+  List<Widget> _formatRoomWidgets(Map item) {
+    final roomNumber = item['room_number']?.toString();
+    final buildingNum = item['building_number']?.toString();
+    final isOccupied = item['is_occupied'] == true || item['is_occupied'] == 1;
+
+    final primary = (roomNumber != null && buildingNum != null)
+        ? 'Room $roomNumber · Building $buildingNum'
+        : roomNumber != null
+        ? 'Room $roomNumber'
+        : buildingNum != null
+        ? 'Building $buildingNum'
+        : 'Unknown Room';
+
+    return [
+      Text(primary, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      Row(
+        children: [
+          Icon(
+            isOccupied ? Icons.lock : Icons.lock_open,
+            size: 14,
+            color: isOccupied ? Colors.red.shade600 : Colors.green.shade600,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            isOccupied ? 'Occupied' : 'Available',
+            style: TextStyle(
+              fontSize: 12,
+              color: isOccupied ? Colors.red.shade600 : Colors.green.shade600,
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _formatScheduleWidgets(Map item) {
+    // Direct access - no need for _nestedValue
+    final subjectName = item['subject']?['name']?.toString() ?? 'No Subject';
+    final subjectCode = item['subject']?['code']?.toString() ?? '';
+    final firstName = item['user']?['first_name']?.toString() ?? '';
+    final lastName = item['user']?['last_name']?.toString() ?? '';
+    final userName = '$firstName $lastName'.trim();
+    final displayName = userName.isNotEmpty ? userName : 'No User';
+
+    final roomNumber = item['room']?['room_number']?.toString();
+    final buildingNum = item['room']?['building_number']?.toString();
+    final roomDisplay = (roomNumber != null && buildingNum != null)
+        ? 'Room $roomNumber · Bldg $buildingNum'
+        : roomNumber != null
+        ? 'Room $roomNumber'
+        : buildingNum != null
+        ? 'Bldg $buildingNum'
+        : null;
+
+    final startTime = item['start_booking_time']?.toString() ?? '';
+    final endTime = item['end_booking_time']?.toString() ?? '';
+    final bookingDate = item['booking_date']?.toString() ?? '';
+
+    // Format date
+    String formattedDate = '';
+    if (bookingDate.isNotEmpty) {
+      try {
+        final parsed = DateTime.parse(bookingDate);
+        formattedDate = '${parsed.month}/${parsed.day}/${parsed.year}';
+      } catch (_) {
+        formattedDate = bookingDate;
+      }
+    }
+
+    final primary = subjectCode.isNotEmpty
+        ? '$subjectName ($subjectCode)'
+        : subjectName;
+
+    return [
+      Text(primary, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          _iconText(Icons.person_outline, displayName),
+          if (roomDisplay != null) _iconText(Icons.meeting_room_outlined, roomDisplay),
+        ],
+      ),
+      Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          if (formattedDate.isNotEmpty) _iconText(Icons.calendar_today_outlined, formattedDate),
+          if (startTime.isNotEmpty && endTime.isNotEmpty)
+            _iconText(Icons.access_time, '$startTime – $endTime'),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _formatUserWidgets(Map item) {
+    final firstName = item['first_name']?.toString() ?? '';
+    final middleInitial = item['middle_initial']?.toString() ?? '';
+    final lastName = item['last_name']?.toString() ?? '';
+    final nameExtension = item['name_extension']?.toString() ?? '';
+    final middlePart = middleInitial.isNotEmpty
+        ? (middleInitial.endsWith('.') ? middleInitial : '$middleInitial.')
+        : '';
+    final nameParts = [
+      firstName,
+      if (middlePart.isNotEmpty) middlePart,
+      lastName,
+      if (nameExtension.isNotEmpty) nameExtension,
+    ].where((part) => part.isNotEmpty).join(' ');
+    final fullName = nameParts.isNotEmpty ? nameParts : 'Unknown User';
+    final email = item['email']?.toString() ?? '';
+    final role = item['role']?.toString() ?? '';
+
+    return [
+      Text(fullName, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      Wrap(
+        spacing: 12,
+        children: [
+          if (email.isNotEmpty) _iconText(Icons.email_outlined, email),
+          if (role.isNotEmpty) _iconText(Icons.badge_outlined, role),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _formatFacultyWidgets(Map item) {
+    final firstName = item['first_name']?.toString() ?? '';
+    final middleInitial = item['middle_initial']?.toString() ?? '';
+    final lastName = item['last_name']?.toString() ?? '';
+    final nameExtension = item['name_extension']?.toString() ?? '';
+    final middlePart = middleInitial.isNotEmpty
+        ? (middleInitial.endsWith('.') ? middleInitial : '$middleInitial.')
+        : '';
+    final nameParts = [
+      firstName,
+      if (middlePart.isNotEmpty) middlePart,
+      lastName,
+      if (nameExtension.isNotEmpty) nameExtension,
+    ].where((part) => part.isNotEmpty).join(' ');
+    final fullName = nameParts.isNotEmpty ? nameParts : 'Unknown Faculty';
+    final email = item['email']?.toString() ?? '';
+    final department = item['department']?.toString() ?? '';
+
+    return [
+      Text(fullName, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      Wrap(
+        spacing: 12,
+        children: [
+          if (email.isNotEmpty) _iconText(Icons.email_outlined, email),
+          if (department.isNotEmpty) _iconText(Icons.business_outlined, department),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _formatSubjectWidgets(Map item) {
+    final name = item['name']?.toString() ?? 'Unknown Subject';
+    final code = item['code']?.toString() ?? '';
+
+    return [
+      Text(name, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      if (code.isNotEmpty) _iconText(Icons.code, 'Code: $code'),
+    ];
+  }
+
+  List<Widget> _formatAttendanceWidgets(Map item) {
+    // Fixed: Use 'subject' not 'subjects'
+    final subjectName = item['subject']?['name']?.toString() ?? 'No Subject';
+    final subjectCode = item['subject']?['code']?.toString() ?? '';
+    final displaySubject = subjectCode.isNotEmpty ? '$subjectName ($subjectCode)' : subjectName;
+
+    // Get room info
+    final roomNumber = item['room']?['room_number']?.toString();
+    final buildingNum = item['room']?['building_number']?.toString();
+    final roomInfo = (roomNumber != null && buildingNum != null)
+        ? 'Room $roomNumber · Bldg $buildingNum'
+        : roomNumber != null
+        ? 'Room $roomNumber'
+        : buildingNum != null
+        ? 'Bldg $buildingNum'
+        : 'No Room';
+
+    // Fixed: Use correct field names from your data
+    final checkIn = item['start_booking_time']?.toString();
+    final checkOut = item['end_booking_time']?.toString();
+    final date = item['booking_date']?.toString();
+
+    // Format date
+    String formattedDate = '';
+    if (date != null && date.isNotEmpty) {
+      try {
+        final parsed = DateTime.parse(date);
+        formattedDate = '${parsed.month}/${parsed.day}/${parsed.year}';
+      } catch (_) {
+        formattedDate = date;
+      }
+    }
+
+    // Determine status based on time or add a default
+    String status = item['status']?.toString() ?? 'Completed';
+
+    final timeStr = (checkIn != null && checkOut != null)
+        ? '$checkIn – $checkOut'
+        : checkIn != null
+        ? 'In: $checkIn'
+        : checkOut != null
+        ? 'Out: $checkOut'
+        : '';
+
+    return [
+      Text(displaySubject, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          if (roomInfo.isNotEmpty) _iconText(Icons.meeting_room_outlined, roomInfo),
+          if (formattedDate.isNotEmpty) _iconText(Icons.calendar_today_outlined, formattedDate),
+        ],
+      ),
+      Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          if (timeStr.isNotEmpty) _iconText(Icons.access_time, timeStr),
+          _iconText(Icons.check_circle_outline, status,
+              color: status.toLowerCase() == 'completed' || status.toLowerCase() == 'present'
+                  ? Colors.green.shade600
+                  : Colors.orange.shade600),
+        ],
+      ),
+    ];
+  }
+  List<Widget> _formatItemWidgets(dynamic item, String listType) {
+    if (item is! Map) return [Text(item.toString())];
+    switch (listType) {
+      case 'Rooms':
+        return _formatRoomWidgets(item);
+      case 'Schedules':
+        return _formatScheduleWidgets(item);
+      case 'Users':
+        return _formatUserWidgets(item);
+      case 'Faculties':
+        return _formatFacultyWidgets(item);
+      case 'Subjects':
+        return _formatSubjectWidgets(item);
+      case 'Attendance': // NEW
+        return _formatAttendanceWidgets(item);
+      default:
+        return _formatScheduleWidgets(item);
+    }
   }
 
   void _showListDialog(String title, List<dynamic> items, IconData icon, Color color) {
@@ -193,7 +454,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 itemCount: items.length,
                 separatorBuilder: (_, __) => const Divider(height: 1, indent: 20),
                 itemBuilder: (context, index) {
-                  final lines = _formatItem(items[index]);
+                  final widgets = _formatItemWidgets(items[index], title);
                   return ListTile(
                     leading: CircleAvatar(
                       backgroundColor: color.withOpacity(0.1),
@@ -206,11 +467,18 @@ class _AdminDashboardState extends State<AdminDashboard> {
                         ),
                       ),
                     ),
-                    title: Text(lines[0],
-                        style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
-                    subtitle: lines.length > 1 && lines[1].isNotEmpty
-                        ? Text(lines[1],
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600))
+                    title: widgets[0],
+                    subtitle: widgets.length > 1
+                        ? Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: widgets.sublist(1).map((w) => Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: w,
+                        )).toList(),
+                      ),
+                    )
                         : null,
                   );
                 },
@@ -252,7 +520,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Summary Cards
+            Text(
+              "Hello ${widget.user.firstName} ${widget.user.lastName}",
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
             const Text(
               'Overview',
               style: TextStyle(
@@ -278,6 +549,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       'Schedules', _schedules, Icons.schedule_rounded, const Color(0xFF1A73E8)),
                 ),
                 _SummaryCard(
+                  icon: Icons.meeting_room_outlined,
+                  label: 'Rooms',
+                  count: _rooms.length,
+                  color: const Color(0xFFE91E63),
+                  onTap: () => _showListDialog(
+                      'Rooms', _rooms, Icons.meeting_room_outlined, const Color(0xFFE91E63)),
+                ),
+                _SummaryCard(
                   icon: Icons.people_alt_outlined,
                   label: 'Users',
                   count: _users.length,
@@ -301,11 +580,18 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   onTap: () => _showListDialog(
                       'Subjects', _subjects, Icons.book_outlined, const Color(0xFFE37400)),
                 ),
+                // NEW: Attendance card
+                _SummaryCard(
+                  icon: Icons.fact_check_outlined,
+                  label: 'Attendance',
+                  count: _attendances.length,
+                  color: const Color(0xFF00897B),
+                  onTap: () => _showListDialog(
+                      'Attendance', _attendances, Icons.fact_check_outlined, const Color(0xFF00897B)),
+                ),
               ],
             ),
             const SizedBox(height: 24),
-
-            // Report
             const Text(
               'Actions',
               style: TextStyle(
@@ -339,7 +625,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Generate a comprehensive attendance and activity report',
+                    'Download attendance report as PDF',
                     style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
                   ),
                   const SizedBox(height: 16),
@@ -347,7 +633,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                     width: double.infinity,
                     height: 48,
                     child: ElevatedButton.icon(
-                      onPressed: _isReportLoading ? null : _generateReport,
+                      onPressed: _isReportLoading ? null : _downloadPDFReport,
                       icon: _isReportLoading
                           ? const SizedBox(
                         width: 18,
@@ -355,9 +641,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
                         child: CircularProgressIndicator(
                             color: Colors.white, strokeWidth: 2),
                       )
-                          : const Icon(Icons.description_outlined),
+                          : const Icon(Icons.picture_as_pdf),
                       label: Text(
-                        _isReportLoading ? 'Generating...' : 'Generate Report',
+                        _isReportLoading ? 'Downloading...' : 'Download PDF Report',
                         style: const TextStyle(
                             fontSize: 15, fontWeight: FontWeight.w600),
                       ),

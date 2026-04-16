@@ -2,8 +2,13 @@ import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import 'login_screen.dart';
 import 'qr_scanner_screen.dart';
+import 'package:faculty_monitoring/models/user.dart';
 
 class FacultyDashboard extends StatefulWidget {
+  final User user;
+
+  const FacultyDashboard({Key? key, required this.user}) : super(key: key);
+
   @override
   _FacultyDashboardState createState() => _FacultyDashboardState();
 }
@@ -127,7 +132,179 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
     }
   }
 
-  void _showListDialog(String title, List<dynamic> items, List<String> Function(dynamic) formatter) {
+  String? _firstNonEmpty(Map map, List<String> keys) {
+    for (final key in keys) {
+      final val = map[key];
+      if (val != null && val.toString().trim().isNotEmpty) {
+        return val.toString().trim();
+      }
+    }
+    return null;
+  }
+
+  String? _nestedValue(dynamic nested, List<String> keys) {
+    if (nested == null) return null;
+    if (nested is Map) return _firstNonEmpty(nested, keys);
+    final s = nested.toString().trim();
+    return s.isNotEmpty ? s : null;
+  }
+
+  Widget _iconText(IconData icon, String text, {Color? color, double iconSize = 14}) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: iconSize, color: color ?? Colors.grey.shade600),
+        const SizedBox(width: 4),
+        Text(text, style: TextStyle(fontSize: 12, color: color ?? Colors.grey.shade600)),
+      ],
+    );
+  }
+
+  List<Widget> _formatRoomWidgets(Map item) {
+    final roomNumber = item['room_number']?.toString();
+    final buildingNum = item['building_number']?.toString();
+    final isOccupied = item['is_occupied'] == true || item['is_occupied'] == 1;
+
+    final primary = (roomNumber != null && buildingNum != null)
+        ? 'Room $roomNumber · Building $buildingNum'
+        : roomNumber != null
+        ? 'Room $roomNumber'
+        : buildingNum != null
+        ? 'Building $buildingNum'
+        : 'Unknown Room';
+
+    return [
+      Text(primary, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      Row(
+        children: [
+          Icon(
+            isOccupied ? Icons.lock : Icons.lock_open,
+            size: 14,
+            color: isOccupied ? Colors.red.shade600 : Colors.green.shade600,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            isOccupied ? 'Occupied' : 'Available',
+            style: TextStyle(
+              fontSize: 12,
+              color: isOccupied ? Colors.red.shade600 : Colors.green.shade600,
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _formatAttendanceWidgets(Map item) {
+    final subjectName = _nestedValue(item['subject'], ['name', 'code']) ?? 'No Subject';
+    final roomInfo = _nestedValue(item['room'], ['room_number', 'building_number']);
+    final checkIn = item['check_in']?.toString();
+    final checkOut = item['check_out']?.toString();
+    final date = item['date']?.toString() ?? item['created_at']?.toString()?.split('T').first;
+    final status = item['status']?.toString() ?? 'Present';
+
+    final timeStr = (checkIn != null && checkOut != null)
+        ? '$checkIn – $checkOut'
+        : checkIn != null
+        ? 'In: $checkIn'
+        : checkOut != null
+        ? 'Out: $checkOut'
+        : '';
+
+    return [
+      Text(subjectName, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          if (roomInfo != null) _iconText(Icons.meeting_room_outlined, roomInfo),
+          if (date != null) _iconText(Icons.calendar_today_outlined, date),
+        ],
+      ),
+      Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          if (timeStr.isNotEmpty) _iconText(Icons.access_time, timeStr),
+          _iconText(Icons.check_circle_outline, status,
+              color: status == 'Present' ? Colors.green.shade600 : Colors.orange.shade600),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _formatScheduleWidgets(Map item) {
+    final subjectName = _nestedValue(item['subject'], ['name']) ?? 'No Subject';
+    final subjectCode = _nestedValue(item['subject'], ['code']);
+
+    final roomNumber = _nestedValue(item['room'], ['room_number']);
+    final buildingNum = _nestedValue(item['room'], ['building_number']);
+    final roomDisplay = (roomNumber != null && buildingNum != null)
+        ? 'Room $roomNumber · Bldg $buildingNum'
+        : roomNumber != null
+        ? 'Room $roomNumber'
+        : buildingNum != null
+        ? 'Bldg $buildingNum'
+        : null;
+
+    final day = item['day']?.toString();
+    final startTime = item['start_time']?.toString();
+    final endTime = item['end_time']?.toString();
+    final timeStr = (startTime != null && endTime != null)
+        ? '$startTime – $endTime'
+        : startTime ?? endTime;
+
+    final year = item['year']?.toString();
+    final semester = item['semester']?.toString();
+    final termStr = (year != null && semester != null)
+        ? 'Y$year · Sem $semester'
+        : year != null
+        ? 'Year $year'
+        : semester != null
+        ? 'Sem $semester'
+        : null;
+
+    final primary = subjectCode != null ? '$subjectName ($subjectCode)' : subjectName;
+
+    return [
+      Text(primary, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          if (roomDisplay != null) _iconText(Icons.meeting_room_outlined, roomDisplay),
+        ],
+      ),
+      Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          if (day != null) _iconText(Icons.calendar_today_outlined, day),
+          if (timeStr != null) _iconText(Icons.access_time, timeStr),
+          if (termStr != null) _iconText(Icons.school_outlined, termStr),
+        ],
+      ),
+    ];
+  }
+
+  // Routes to the correct formatter by list title
+  List<Widget> _formatItemWidgets(dynamic item, String listType) {
+    if (item is! Map) return [Text(item.toString())];
+    switch (listType) {
+      case 'All Rooms':
+      case 'Rooms':
+        return _formatRoomWidgets(item);
+      case 'Attendance':
+        return _formatAttendanceWidgets(item);
+      case 'Schedules':
+      case 'My Schedules':
+        return _formatScheduleWidgets(item);
+      default:
+        return _formatRoomWidgets(item);
+    }
+  }
+
+  void _showListDialog(String title, List<dynamic> items, IconData icon, Color color) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -151,24 +328,30 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: Row(
                 children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(icon, color: color, size: 20),
+                  ),
+                  const SizedBox(width: 12),
                   Text(title,
                       style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   const Spacer(),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1A73E8).withOpacity(0.1),
+                      color: color.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
                       '${items.length}',
-                      style: const TextStyle(
-                        color: Color(0xFF1A73E8),
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: TextStyle(color: color, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ],
@@ -194,24 +377,31 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
                 itemCount: items.length,
                 separatorBuilder: (_, __) => const Divider(height: 1, indent: 20),
                 itemBuilder: (context, index) {
-                  final lines = formatter(items[index]);
+                  final widgets = _formatItemWidgets(items[index], title);
                   return ListTile(
                     leading: CircleAvatar(
-                      backgroundColor: const Color(0xFF1A73E8).withOpacity(0.1),
+                      backgroundColor: color.withOpacity(0.1),
                       child: Text(
                         '${index + 1}',
-                        style: const TextStyle(
-                          color: Color(0xFF1A73E8),
+                        style: TextStyle(
+                          color: color,
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
                         ),
                       ),
                     ),
-                    title: Text(lines[0],
-                        style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
-                    subtitle: lines.length > 1
-                        ? Text(lines[1],
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600))
+                    title: widgets[0],
+                    subtitle: widgets.length > 1
+                        ? Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: widgets.sublist(1).map((w) => Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: w,
+                        )).toList(),
+                      ),
+                    )
                         : null,
                   );
                 },
@@ -221,22 +411,6 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
         ),
       ),
     );
-  }
-
-  List<String> _formatItem(dynamic item) {
-    if (item is Map) {
-      final name = item['name'] ?? item['room_name'] ?? item['subject'] ?? item['title'];
-      final sub = item['time'] ?? item['date'] ?? item['status'] ?? item['room'] ?? '';
-      if (name != null) return [name.toString(), sub.toString()];
-      final entries = item.entries.toList();
-      if (entries.isNotEmpty) {
-        return [
-          entries.first.value.toString(),
-          entries.length > 1 ? entries[1].value.toString() : '',
-        ];
-      }
-    }
-    return [item.toString()];
   }
 
   @override
@@ -269,15 +443,21 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              "Hello ${widget.user.firstName} ${widget.user.lastName}",
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
             // Stats Row
             Row(
               children: [
+
                 _StatCard(
                   icon: Icons.meeting_room_outlined,
                   label: 'Rooms',
                   count: _rooms.length,
                   color: const Color(0xFF1A73E8),
-                  onTap: () => _showListDialog('Available Rooms', _rooms, _formatItem),
+                  onTap: () => _showListDialog(
+                      'All Rooms', _rooms, Icons.meeting_room_outlined, const Color(0xFF1A73E8)),
                 ),
                 const SizedBox(width: 12),
                 _StatCard(
@@ -285,7 +465,8 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
                   label: 'Attendance',
                   count: _attendance.length,
                   color: const Color(0xFF0F9D58),
-                  onTap: () => _showListDialog('Attendance', _attendance, _formatItem),
+                  onTap: () => _showListDialog(
+                      'Attendance', _attendance, Icons.fact_check_outlined, const Color(0xFF0F9D58)),
                 ),
                 const SizedBox(width: 12),
                 _StatCard(
@@ -293,7 +474,8 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
                   label: 'Schedules',
                   count: _schedules.length,
                   color: const Color(0xFFF4B400),
-                  onTap: () => _showListDialog('Schedules', _schedules, _formatItem),
+                  onTap: () => _showListDialog(
+                      'My Schedules', _schedules, Icons.calendar_today_outlined, const Color(0xFFF4B400)),
                 ),
               ],
             ),
@@ -402,10 +584,11 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
             const SizedBox(height: 12),
             _QuickTile(
               icon: Icons.meeting_room_outlined,
-              title: 'Available Rooms',
+              title: 'All Rooms',
               subtitle: '${_rooms.length} rooms listed',
               color: const Color(0xFF1A73E8),
-              onTap: () => _showListDialog('Available Rooms', _rooms, _formatItem),
+              onTap: () => _showListDialog(
+                  'All Rooms', _rooms, Icons.meeting_room_outlined, const Color(0xFF1A73E8)),
             ),
             const SizedBox(height: 10),
             _QuickTile(
@@ -413,7 +596,8 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
               title: 'My Attendance',
               subtitle: '${_attendance.length} records',
               color: const Color(0xFF0F9D58),
-              onTap: () => _showListDialog('Attendance', _attendance, _formatItem),
+              onTap: () => _showListDialog(
+                  'Attendance', _attendance, Icons.fact_check_outlined, const Color(0xFF0F9D58)),
             ),
             const SizedBox(height: 10),
             _QuickTile(
@@ -421,7 +605,8 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
               title: 'My Schedules',
               subtitle: '${_schedules.length} schedules',
               color: const Color(0xFFF4B400),
-              onTap: () => _showListDialog('Schedules', _schedules, _formatItem),
+              onTap: () => _showListDialog(
+                  'My Schedules', _schedules, Icons.calendar_today_outlined, const Color(0xFFF4B400)),
             ),
           ],
         ),
