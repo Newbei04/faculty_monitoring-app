@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import '../models/user.dart';
 
 class ApiService {
-  static const String baseUrl = 'https://gallantly-gentleman-mace.ngrok-free.dev/api';
+  static const String baseUrl = 'https://faculty-monitoring-main.onrender.com/api';
 
   static Map<String, String> _headers({String? token}) {
     return {

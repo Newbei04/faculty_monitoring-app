@@ -45,7 +45,8 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to load data: ${e.toString().replaceAll('Exception: ', '')}'),
+          content: Text(
+              'Failed to load data: ${e.toString().replaceAll('Exception: ', '')}'),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -66,16 +67,18 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
       if (!mounted) return;
       setState(() {
         _isScanLoading = false;
-        _lastScanResult = result['message']?.toString() ?? 'Check-in/out successful';
+        _lastScanResult =
+            result['message']?.toString() ?? 'Check-in/out successful';
       });
       _showSuccessDialog(result);
-      _loadData(); // Refresh attendance
+      _loadData();
     } catch (e) {
       if (!mounted) return;
       setState(() => _isScanLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed: ${e.toString().replaceAll('Exception: ', '')}'),
+          content: Text(
+              'Failed: ${e.toString().replaceAll('Exception: ', '')}'),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -86,7 +89,8 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape:
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Container(
@@ -95,13 +99,16 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
                 color: Colors.green.shade50,
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.check_circle, color: Colors.green.shade600, size: 24),
+              child: Icon(Icons.check_circle,
+                  color: Colors.green.shade600, size: 24),
             ),
             const SizedBox(width: 12),
-            const Text('Success', style: TextStyle(fontWeight: FontWeight.bold)),
+            const Text('Success',
+                style: TextStyle(fontWeight: FontWeight.bold)),
           ],
         ),
-        content: Text(result['message']?.toString() ?? 'QR scanned successfully'),
+        content:
+        Text(result['message']?.toString() ?? 'QR scanned successfully'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -149,13 +156,23 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
     return s.isNotEmpty ? s : null;
   }
 
-  Widget _iconText(IconData icon, String text, {Color? color, double iconSize = 14}) {
+  // FIXED: Added Flexible to prevent overflow in icon+text rows
+  Widget _iconText(IconData icon, String text,
+      {Color? color, double iconSize = 14}) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: iconSize, color: color ?? Colors.grey.shade600),
         const SizedBox(width: 4),
-        Text(text, style: TextStyle(fontSize: 12, color: color ?? Colors.grey.shade600)),
+        Flexible(
+          child: Text(
+            text,
+            style:
+            TextStyle(fontSize: 12, color: color ?? Colors.grey.shade600),
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+          ),
+        ),
       ],
     );
   }
@@ -163,7 +180,8 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
   List<Widget> _formatRoomWidgets(Map item) {
     final roomNumber = item['room_number']?.toString();
     final buildingNum = item['building_number']?.toString();
-    final isOccupied = item['is_occupied'] == true || item['is_occupied'] == 1;
+    final isOccupied =
+        item['is_occupied'] == true || item['is_occupied'] == 1;
 
     final primary = (roomNumber != null && buildingNum != null)
         ? 'Room $roomNumber · Building $buildingNum'
@@ -174,20 +192,26 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
         : 'Unknown Room';
 
     return [
-      Text(primary, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      Text(primary,
+          style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1),
       Row(
         children: [
           Icon(
             isOccupied ? Icons.lock : Icons.lock_open,
             size: 14,
-            color: isOccupied ? Colors.red.shade600 : Colors.green.shade600,
+            color:
+            isOccupied ? Colors.red.shade600 : Colors.green.shade600,
           ),
           const SizedBox(width: 4),
           Text(
             isOccupied ? 'Occupied' : 'Available',
             style: TextStyle(
               fontSize: 12,
-              color: isOccupied ? Colors.red.shade600 : Colors.green.shade600,
+              color: isOccupied
+                  ? Colors.red.shade600
+                  : Colors.green.shade600,
             ),
           ),
         ],
@@ -196,11 +220,14 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
   }
 
   List<Widget> _formatAttendanceWidgets(Map item) {
-    final subjectName = _nestedValue(item['subject'], ['name', 'code']) ?? 'No Subject';
-    final roomInfo = _nestedValue(item['room'], ['room_number', 'building_number']);
+    final subjectName =
+        _nestedValue(item['subject'], ['name', 'code']) ?? 'No Subject';
+    final roomInfo =
+    _nestedValue(item['room'], ['room_number', 'building_number']);
     final checkIn = item['check_in']?.toString();
     final checkOut = item['check_out']?.toString();
-    final date = item['date']?.toString() ?? item['created_at']?.toString()?.split('T').first;
+    final date = item['date']?.toString() ??
+        item['created_at']?.toString()?.split('T').first;
     final status = item['status']?.toString() ?? 'Present';
 
     final timeStr = (checkIn != null && checkOut != null)
@@ -212,13 +239,18 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
         : '';
 
     return [
-      Text(subjectName, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      Text(subjectName,
+          style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1),
       Wrap(
         spacing: 12,
         runSpacing: 4,
         children: [
-          if (roomInfo != null) _iconText(Icons.meeting_room_outlined, roomInfo),
-          if (date != null) _iconText(Icons.calendar_today_outlined, date),
+          if (roomInfo != null)
+            _iconText(Icons.meeting_room_outlined, roomInfo),
+          if (date != null)
+            _iconText(Icons.calendar_today_outlined, date),
         ],
       ),
       Wrap(
@@ -227,14 +259,17 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
         children: [
           if (timeStr.isNotEmpty) _iconText(Icons.access_time, timeStr),
           _iconText(Icons.check_circle_outline, status,
-              color: status == 'Present' ? Colors.green.shade600 : Colors.orange.shade600),
+              color: status == 'Present'
+                  ? Colors.green.shade600
+                  : Colors.orange.shade600),
         ],
       ),
     ];
   }
 
   List<Widget> _formatScheduleWidgets(Map item) {
-    final subjectName = _nestedValue(item['subject'], ['name']) ?? 'No Subject';
+    final subjectName =
+        _nestedValue(item['subject'], ['name']) ?? 'No Subject';
     final subjectCode = _nestedValue(item['subject'], ['code']);
 
     final roomNumber = _nestedValue(item['room'], ['room_number']);
@@ -264,15 +299,20 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
         ? 'Sem $semester'
         : null;
 
-    final primary = subjectCode != null ? '$subjectName ($subjectCode)' : subjectName;
+    final primary =
+    subjectCode != null ? '$subjectName ($subjectCode)' : subjectName;
 
     return [
-      Text(primary, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      Text(primary,
+          style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1),
       Wrap(
         spacing: 12,
         runSpacing: 4,
         children: [
-          if (roomDisplay != null) _iconText(Icons.meeting_room_outlined, roomDisplay),
+          if (roomDisplay != null)
+            _iconText(Icons.meeting_room_outlined, roomDisplay),
         ],
       ),
       Wrap(
@@ -287,7 +327,6 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
     ];
   }
 
-  // Routes to the correct formatter by list title
   List<Widget> _formatItemWidgets(dynamic item, String listType) {
     if (item is! Map) return [Text(item.toString())];
     switch (listType) {
@@ -304,7 +343,8 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
     }
   }
 
-  void _showListDialog(String title, List<dynamic> items, IconData icon, Color color) {
+  void _showListDialog(
+      String title, List<dynamic> items, IconData icon, Color color) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -340,18 +380,24 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
                     child: Icon(icon, color: color, size: 20),
                   ),
                   const SizedBox(width: 12),
-                  Text(title,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  const Spacer(),
+                  Expanded(
+                    child: Text(title,
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold),
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                  const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: color.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
                       '${items.length}',
-                      style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                          color: color, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ],
@@ -364,10 +410,12 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.inbox_outlined, size: 48, color: Colors.grey.shade400),
+                    Icon(Icons.inbox_outlined,
+                        size: 48, color: Colors.grey.shade400),
                     const SizedBox(height: 8),
                     Text('No $title found',
-                        style: TextStyle(color: Colors.grey.shade500)),
+                        style:
+                        TextStyle(color: Colors.grey.shade500)),
                   ],
                 ),
               )
@@ -375,9 +423,11 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
                 controller: scrollController,
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 itemCount: items.length,
-                separatorBuilder: (_, __) => const Divider(height: 1, indent: 20),
+                separatorBuilder: (_, __) =>
+                const Divider(height: 1, indent: 20),
                 itemBuilder: (context, index) {
-                  final widgets = _formatItemWidgets(items[index], title);
+                  final widgets =
+                  _formatItemWidgets(items[index], title);
                   return ListTile(
                     leading: CircleAvatar(
                       backgroundColor: color.withOpacity(0.1),
@@ -395,11 +445,16 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
                         ? Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: widgets.sublist(1).map((w) => Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
+                        crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                        children: widgets
+                            .sublist(1)
+                            .map((w) => Padding(
+                          padding: const EdgeInsets.only(
+                              bottom: 2),
                           child: w,
-                        )).toList(),
+                        ))
+                            .toList(),
                       ),
                     )
                         : null,
@@ -422,7 +477,8 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
         backgroundColor: const Color(0xFF1A73E8),
         foregroundColor: Colors.white,
         title: const Text('Faculty Dashboard',
-            style: TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
+            style: TextStyle(
+                fontWeight: FontWeight.w600, color: Colors.white)),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded, color: Colors.white),
@@ -445,39 +501,62 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
           children: [
             Text(
               "Hello ${widget.user.firstName} ${widget.user.lastName}",
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.bold),
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
             ),
-            // Stats Row
-            Row(
-              children: [
+            const SizedBox(height: 12),
 
-                _StatCard(
-                  icon: Icons.meeting_room_outlined,
-                  label: 'Rooms',
-                  count: _rooms.length,
-                  color: const Color(0xFF1A73E8),
-                  onTap: () => _showListDialog(
-                      'All Rooms', _rooms, Icons.meeting_room_outlined, const Color(0xFF1A73E8)),
-                ),
-                const SizedBox(width: 12),
-                _StatCard(
-                  icon: Icons.fact_check_outlined,
-                  label: 'Attendance',
-                  count: _attendance.length,
-                  color: const Color(0xFF0F9D58),
-                  onTap: () => _showListDialog(
-                      'Attendance', _attendance, Icons.fact_check_outlined, const Color(0xFF0F9D58)),
-                ),
-                const SizedBox(width: 12),
-                _StatCard(
-                  icon: Icons.calendar_today_outlined,
-                  label: 'Schedules',
-                  count: _schedules.length,
-                  color: const Color(0xFFF4B400),
-                  onTap: () => _showListDialog(
-                      'My Schedules', _schedules, Icons.calendar_today_outlined, const Color(0xFFF4B400)),
-                ),
-              ],
+            // FIXED: Stats Row — each card wrapped in Expanded
+            LayoutBuilder(
+              builder: (context, constraints) {
+                return Row(
+                  children: [
+                    Expanded(
+                      child: _StatCard(
+                        icon: Icons.meeting_room_outlined,
+                        label: 'Rooms',
+                        count: _rooms.length,
+                        color: const Color(0xFF1A73E8),
+                        onTap: () => _showListDialog(
+                            'All Rooms',
+                            _rooms,
+                            Icons.meeting_room_outlined,
+                            const Color(0xFF1A73E8)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _StatCard(
+                        icon: Icons.fact_check_outlined,
+                        label: 'Attendance',
+                        count: _attendance.length,
+                        color: const Color(0xFF0F9D58),
+                        onTap: () => _showListDialog(
+                            'Attendance',
+                            _attendance,
+                            Icons.fact_check_outlined,
+                            const Color(0xFF0F9D58)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _StatCard(
+                        icon: Icons.calendar_today_outlined,
+                        label: 'Schedules',
+                        count: _schedules.length,
+                        color: const Color(0xFFF4B400),
+                        onTap: () => _showListDialog(
+                            'My Schedules',
+                            _schedules,
+                            Icons.calendar_today_outlined,
+                            const Color(0xFFF4B400)),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 24),
 
@@ -509,7 +588,8 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
                   const SizedBox(height: 4),
                   Text(
                     'Scan the room QR code or enter room ID manually',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                    style: TextStyle(
+                        fontSize: 12, color: Colors.grey.shade500),
                   ),
                   const SizedBox(height: 16),
 
@@ -518,11 +598,14 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
                     width: double.infinity,
                     height: 50,
                     child: ElevatedButton.icon(
-                      onPressed: _isScanLoading ? null : _openScanner,
+                      onPressed:
+                      _isScanLoading ? null : _openScanner,
                       icon: const Icon(Icons.qr_code_scanner_rounded),
                       label: const Text(
                         'Scan QR Code',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF1A73E8),
@@ -538,11 +621,13 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
                   if (_lastScanResult != null) ...[
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
                         color: Colors.green.shade50,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.green.shade200),
+                        border:
+                        Border.all(color: Colors.green.shade200),
                       ),
                       child: Row(
                         children: [
@@ -556,6 +641,8 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
                                   color: Colors.green.shade700,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500),
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 2,
                             ),
                           ),
                         ],
@@ -588,7 +675,10 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
               subtitle: '${_rooms.length} rooms listed',
               color: const Color(0xFF1A73E8),
               onTap: () => _showListDialog(
-                  'All Rooms', _rooms, Icons.meeting_room_outlined, const Color(0xFF1A73E8)),
+                  'All Rooms',
+                  _rooms,
+                  Icons.meeting_room_outlined,
+                  const Color(0xFF1A73E8)),
             ),
             const SizedBox(height: 10),
             _QuickTile(
@@ -597,7 +687,10 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
               subtitle: '${_attendance.length} records',
               color: const Color(0xFF0F9D58),
               onTap: () => _showListDialog(
-                  'Attendance', _attendance, Icons.fact_check_outlined, const Color(0xFF0F9D58)),
+                  'Attendance',
+                  _attendance,
+                  Icons.fact_check_outlined,
+                  const Color(0xFF0F9D58)),
             ),
             const SizedBox(height: 10),
             _QuickTile(
@@ -606,7 +699,10 @@ class _FacultyDashboardState extends State<FacultyDashboard> {
               subtitle: '${_schedules.length} schedules',
               color: const Color(0xFFF4B400),
               onTap: () => _showListDialog(
-                  'My Schedules', _schedules, Icons.calendar_today_outlined, const Color(0xFFF4B400)),
+                  'My Schedules',
+                  _schedules,
+                  Icons.calendar_today_outlined,
+                  const Color(0xFFF4B400)),
             ),
           ],
         ),
@@ -632,43 +728,55 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.05),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.1),
+                shape: BoxShape.circle,
               ),
-            ],
-          ),
-          child: Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const SizedBox(height: 8),
-              Text(
+              child: Icon(icon, color: color, size: 18),
+            ),
+            const SizedBox(height: 6),
+            // FIXED: FittedBox prevents number overflow
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
                 '$count',
                 style: TextStyle(
-                    fontSize: 20, fontWeight: FontWeight.bold, color: color),
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: color),
               ),
-              const SizedBox(height: 2),
-              Text(label,
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-            ],
-          ),
+            ),
+            const SizedBox(height: 2),
+            // FIXED: ellipsis on label
+            Text(
+              label,
+              style:
+              TextStyle(fontSize: 10, color: Colors.grey.shade600),
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+            ),
+          ],
         ),
       ),
     );
@@ -695,7 +803,8 @@ class _QuickTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding:
+        const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
@@ -724,14 +833,19 @@ class _QuickTile extends StatelessWidget {
                 children: [
                   Text(title,
                       style: const TextStyle(
-                          fontWeight: FontWeight.w600, fontSize: 14)),
+                          fontWeight: FontWeight.w600, fontSize: 14),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1),
                   Text(subtitle,
                       style: TextStyle(
-                          fontSize: 12, color: Colors.grey.shade500)),
+                          fontSize: 12, color: Colors.grey.shade500),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1),
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400),
+            Icon(Icons.chevron_right_rounded,
+                color: Colors.grey.shade400),
           ],
         ),
       ),
